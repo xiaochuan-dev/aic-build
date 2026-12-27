@@ -1,0 +1,67 @@
+name: Build AIC8800 Driver (Debian)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: 
+
+jobs:
+  build:
+    runs-on: ubuntu-latest          # GitHub 没有原生 Debian runner，用 Ubuntu 跑容器
+
+    container:
+      image: debian:trixie          # 或 debian:bookworm / debian:sid
+      options: --privileged
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies (pinned kernel) 4
+        run: |
+          set -e
+          apt-get update
+
+          # 把下面版本改成你想锁定的（从 apt-cache 查）
+          KERNEL_VER="6.12.117+deb13-amd64"   # 注意这里是完整包名后缀
+
+          apt-get install -y \
+            build-essential \
+            bc \
+            kmod \
+            libelf-dev \
+            libssl-dev \
+            flex \
+            bison \
+            dwarves \
+            git \
+            wget \
+            unzip \
+            "linux-headers-${KERNEL_VER}" \
+            "linux-image-${KERNEL_VER}"      # 只装这一个，不要再装 -unsigned
+
+      - name: Show kernel version
+        run: |
+          uname -r
+          ls /usr/src/linux-headers-*
+
+      - name: Build driver against Debian headers
+        run: |
+          set -e
+          # 找到 headers 目录（固定版本后路径是确定的）
+          HEADERS_DIR=$(ls -d /usr/src/linux-headers-6.12* | head -1)
+          echo "Using headers: $HEADERS_DIR"
+
+          cd ./drivers/aic8800
+          make -j$(nproc) KDIR="$HEADERS_DIR" ARCH=x86_64
+
+          # 检查产物
+          find . -name "*.ko" -ls
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aic8800-modules
+          path: |
+            extracted/usr/src/AIC8800/drivers/aic8800/**/*.ko
+            extracted/usr/src/AIC8800/fw/
