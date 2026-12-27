@@ -59,9 +59,9 @@ jobs:
           find . -name "*.ko" -ls
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: aic8800-modules
           path: |
-            extracted/usr/src/AIC8800/drivers/aic8800/**/*.ko
-            extracted/usr/src/AIC8800/fw/
+            drivers/aic8800/**/*.ko
+            fw/
