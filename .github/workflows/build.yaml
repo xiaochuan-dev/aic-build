@@ -58,10 +58,46 @@ jobs:
           # 检查产物
           find . -name "*.ko" -ls
 
-      - name: Upload artifacts
+      - name: Package deb
+        run: |
+          set -e
+          KVER="6.12.117+deb13-amd64"
+          VER="1.0.${GITHUB_RUN_NUMBER}"
+          PKG="$PWD/pkg"
+          MOD="$PKG/usr/lib/modules/$KVER/extra/aic8800"
+
+          mkdir -p "$PKG/DEBIAN" "$MOD" "$PKG/usr/lib/firmware" "$PKG/usr/lib/udev/rules.d" dist
+          install -m 644 drivers/aic8800/aic_load_fw/aic_load_fw.ko drivers/aic8800/aic8800_fdrv/aic8800_fdrv.ko "$MOD/"
+          for f in "$MOD"/*.ko; do
+            modinfo -F vermagic "$f" | grep -F "$KVER "
+          done
+          cp -r fw/aic8800D80 fw/aic8800DC "$PKG/usr/lib/firmware/"
+          install -m 644 tools/aic.rules "$PKG/usr/lib/udev/rules.d/99-aic.rules"
+
+          cat > "$PKG/DEBIAN/control" <<CTRL
+          Package: aic8800-modules-$KVER
+          Version: $VER
+          Architecture: amd64
+          Maintainer: xiaochuan-dev <noreply@github.com>
+          Depends: linux-image-$KVER, kmod, udev, eject
+          Section: kernel
+          Priority: optional
+          Description: AIC8800 Wi-Fi driver and firmware for Linux $KVER
+          CTRL
+
+          cat > "$PKG/DEBIAN/postinst" <<POST
+          #!/bin/sh
+          set -e
+          depmod -a $KVER
+          udevadm control --reload || true
+          POST
+          cp "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/postrm"
+          chmod 755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/postrm"
+
+          dpkg-deb --root-owner-group --build "$PKG" "dist/aic8800-modules-${KVER}_${VER}_amd64.deb"
+
+      - name: Upload deb
         uses: actions/upload-artifact@v6
         with:
-          name: aic8800-modules
-          path: |
-            drivers/aic8800/**/*.ko
-            fw/
+          name: aic8800-deb
+          path: dist/*.deb
